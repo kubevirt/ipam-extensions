@@ -193,6 +193,22 @@ This section will be improved later on.
 
 More information can be found via the [Kubebuilder Documentation](https://book.kubebuilder.io/introduction.html)
 
+### Running E2E tests
+
+The E2E tests use `kubevirt-ipam-controller-system` as the controller namespace by
+default. To test a controller installed in a different namespace, run:
+
+```bash
+make test-e2e E2E_CONTROLLER_NAMESPACE=my-controller-namespace
+```
+
+When using Ginkgo directly, pass the namespace as a test suite flag:
+
+```bash
+cd test
+ginkgo -v ./e2e -- --installed-namespace=my-controller-namespace
+```
+
 ## License
 
 Copyright 2024.
