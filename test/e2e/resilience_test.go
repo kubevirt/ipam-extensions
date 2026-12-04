@@ -24,11 +24,10 @@ import (
 )
 
 const (
-	managerNamespace = "kubevirt-ipam-controller-system"
-	managerName      = "kubevirt-ipam-controller-manager"
-	webhookService   = "kubevirt-ipam-controller-webhook-service"
-	kvFinalizer      = "kubevirt.io/persistent-ipam"
-	vmNetIfaceKey    = "l2-sec"
+	managerName    = "kubevirt-ipam-controller-manager"
+	webhookService = "kubevirt-ipam-controller-webhook-service"
+	kvFinalizer    = "kubevirt.io/persistent-ipam"
+	vmNetIfaceKey  = "l2-sec"
 )
 
 // Resilience tests are Serial because they involve ipam-controller restarts
@@ -44,14 +43,14 @@ var _ = Describe("Resilience", Serial, func() {
 	JustAfterEach(func() {
 		if CurrentSpecReport().Failed() {
 			failureCount++
-			dumpLogs(td.Namespace, failureCount)
+			dumpLogs(testenv.InstalledNamespace, td.Namespace, failureCount)
 		}
 	})
 
 	BeforeEach(func() {
 		By("verifying ipam controller is up")
 		deployment = &appsv1.Deployment{}
-		ipamCtrlKey := client.ObjectKey{Namespace: managerNamespace, Name: managerName}
+		ipamCtrlKey := client.ObjectKey{Namespace: testenv.InstalledNamespace, Name: managerName}
 		Expect(testenv.Client.Get(context.Background(), ipamCtrlKey, deployment)).To(Succeed())
 		replicas = 1
 		if deployment.Spec.Replicas != nil {
@@ -335,21 +334,20 @@ func claimAddresses(claim ipamclaimsv1alpha1.IPAMClaim) []string {
 	return addresses
 }
 
-func dumpLogs(namespace string, failureCode int) {
+func dumpLogs(ipamCtrlNamespace, testNamespace string, failureCode int) {
 	c := failureCode
-	logCommand([]string{"get", "namespaces", namespace, "-oyaml"}, "namespace", c)
-	logCommand([]string{"get", "vm", "-n", namespace, "-oyaml"}, "vms", c)
-	logCommand([]string{"get", "vmi", "-n", namespace, "-oyaml"}, "vmis", c)
-	logCommand([]string{"get", "pods", "-n", namespace, "-oyaml"}, "pods", c)
-	logCommand([]string{"get", "ipamclaims", "-n", namespace, "-oyaml"}, "ipamclaims", c)
-	logCommand([]string{"get", "net-attach-def", "-n", namespace, "-oyaml"}, "network-attachments", c)
+	logCommand([]string{"get", "namespaces", testNamespace, "-oyaml"}, "namespace", c)
+	logCommand([]string{"get", "vm", "-n", testNamespace, "-oyaml"}, "vms", c)
+	logCommand([]string{"get", "vmi", "-n", testNamespace, "-oyaml"}, "vmis", c)
+	logCommand([]string{"get", "pods", "-n", testNamespace, "-oyaml"}, "pods", c)
+	logCommand([]string{"get", "ipamclaims", "-n", testNamespace, "-oyaml"}, "ipamclaims", c)
+	logCommand([]string{"get", "net-attach-def", "-n", testNamespace, "-oyaml"}, "network-attachments", c)
 
-	const managerNs = "kubevirt-ipam-controller-system"
 	const webhook = "kubevirt-ipam-controller-mutating-webhook-configuration"
-	logCommand([]string{"get", "namespaces", managerNs, "-oyaml"}, "namespace", c)
-	logCommand([]string{"get", "pods", "-n", managerNs, "-oyaml"}, "pods", c)
-	logCommand([]string{"get", "deploy", "-n", managerNs, "-oyaml"}, "deployments", c)
-	logCommand([]string{"get", "services", "-n", managerNs, "-oyaml"}, "services", c)
+	logCommand([]string{"get", "namespaces", ipamCtrlNamespace, "-oyaml"}, "namespace", c)
+	logCommand([]string{"get", "pods", "-n", ipamCtrlNamespace, "-oyaml"}, "pods", c)
+	logCommand([]string{"get", "deploy", "-n", ipamCtrlNamespace, "-oyaml"}, "deployments", c)
+	logCommand([]string{"get", "services", "-n", ipamCtrlNamespace, "-oyaml"}, "services", c)
 	logCommand([]string{"get", "mutatingwebhookconfigurations", webhook, "-oyaml"},
 		"mutatingwebhookconfigurations", c)
 

@@ -99,8 +99,8 @@ func logOvnPods(failureCount int) {
 
 func dumpManagerPodLogs(failureCount int) {
 	const managerLabel = "app=ipam-virt-workloads"
-	const managerNs = "kubevirt-ipam-controller-system"
-	args := []string{"get", "pods", "-n", managerNs, "-l", managerLabel, "--no-headers",
+	managerNamespace := testenv.InstalledNamespace
+	args := []string{"get", "pods", "-n", managerNamespace, "-l", managerLabel, "--no-headers",
 		"-o=custom-columns=NAME:.metadata.name"}
 	pods, stderr, err := kubectl(args...)
 	if err != nil {
@@ -109,7 +109,7 @@ func dumpManagerPodLogs(failureCount int) {
 	}
 	for pod := range strings.SplitSeq(pods, "\n") {
 		if pod != "" {
-			logCommand([]string{"logs", "-n", managerNs, pod}, pod, failureCount)
+			logCommand([]string{"logs", "-n", managerNamespace, pod}, pod, failureCount)
 		}
 	}
 }

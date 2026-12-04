@@ -24,6 +24,7 @@ SHELL = /usr/bin/env bash -o pipefail
 .SHELLFLAGS = -ec
 
 E2E_TEST_TIMEOUT ?= "1h"
+E2E_CONTROLLER_NAMESPACE ?= "kubevirt-ipam-controller-system"
 
 .PHONY: all
 all: build
@@ -85,7 +86,12 @@ test-e2e: ginkgo virtctl
 	export PATH=$$(pwd)/bin:$$(pwd)/.output/ovn-kubernetes/bin:$${PATH} && \
 	export REPORT_PATH=$$(pwd)/.output/ && \
 	cd test/e2e && \
-	$(GINKGO) -p -v --timeout=${E2E_TEST_TIMEOUT} --junit-report=$${REPORT_PATH}/test-e2e.junit.xml ${E2E_TEST_ARGS}
+	$(GINKGO) -p -v \
+		--timeout=${E2E_TEST_TIMEOUT} \
+		--junit-report=$${REPORT_PATH}/test-e2e.junit.xml \
+		${E2E_TEST_ARGS} \
+		-- \
+		--installed-namespace="$(E2E_CONTROLLER_NAMESPACE)"
 
 .PHONY: lint
 lint: golangci-lint ## Run golangci-lint linter & yamllint
