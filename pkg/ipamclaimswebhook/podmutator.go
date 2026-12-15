@@ -101,37 +101,36 @@ func (a *IPAMClaimsValet) Handle(ctx context.Context, request admission.Request)
 		}
 	}
 
-	var newPod *corev1.Pod
-	hasChangedNetworkSelectionElements, err :=
-		ensureIPAMClaimRefAtNetworkSelectionElements(ctx, a.Client, pod, vmName, networkSelectionElements)
+	primaryNetwork, err := primaryNetworkConfig(a.Client, ctx, pod.Namespace)
 	if err != nil {
 		return admission.Errored(http.StatusInternalServerError, err)
 	}
-	if hasChangedNetworkSelectionElements {
-		if newPod == nil {
-			newPod = pod.DeepCopy()
-		}
-		if err := updatePodSelectionElements(newPod, networkSelectionElements); err != nil {
-			return admission.Errored(http.StatusInternalServerError, err)
-		}
+
+	if len(networkSelectionElements) == 0 && primaryNetwork == nil {
+		return admission.Allowed("no mutation required")
 	}
 
 	vmKey := types.NamespacedName{Namespace: pod.Namespace, Name: vmName}
 	vmi := &virtv1.VirtualMachineInstance{}
-	if err := a.Get(context.Background(), vmKey, vmi); err != nil {
-		return admission.Errored(
-			http.StatusInternalServerError,
-			fmt.Errorf(
-				"failed to access the VMI running in pod %q: %w",
-				types.NamespacedName{Namespace: pod.Namespace, Name: pod.Name}.String(),
-				err,
-			),
-		)
+	if err := getAndRetryOnNotFound(ctx, a.Client, vmKey, vmi); err != nil {
+		return admission.Errored(http.StatusInternalServerError, fmt.Errorf(
+			"failed to access the VMI running in pod %q: %w",
+			types.NamespacedName{Namespace: pod.Namespace, Name: pod.Name}.String(),
+			err,
+		))
 	}
 
-	primaryNetwork, err := primaryNetworkConfig(a.Client, ctx, vmi)
+	var newPod *corev1.Pod
+	hasChangedNetworkSelectionElements, err :=
+		ensureIPAMClaimRefAtNetworkSelectionElements(ctx, a.Client, vmi, networkSelectionElements)
 	if err != nil {
 		return admission.Errored(http.StatusInternalServerError, err)
+	}
+	if hasChangedNetworkSelectionElements {
+		newPod = pod.DeepCopy()
+		if err := updatePodSelectionElements(newPod, networkSelectionElements); err != nil {
+			return admission.Errored(http.StatusInternalServerError, err)
+		}
 	}
 
 	if primaryNetwork != nil {
@@ -268,10 +267,14 @@ func updatePodWithOVNPrimaryNetworkIPAMClaimAnnotation(pod *corev1.Pod, ipamClai
 	pod.Annotations[config.OVNPrimaryNetworkIPAMClaimAnnotation] = ipamClaimName
 }
 
-func ensureIPAMClaimRefAtNetworkSelectionElements(ctx context.Context,
-	cli client.Client, pod *corev1.Pod, vmName string,
-	networkSelectionElements []*v1.NetworkSelectionElement) (changed bool, err error) {
+func ensureIPAMClaimRefAtNetworkSelectionElements(
+	ctx context.Context,
+	cli client.Client,
+	vmi *virtv1.VirtualMachineInstance,
+	networkSelectionElements []*v1.NetworkSelectionElement,
+) (bool, error) {
 	log := logf.FromContext(ctx)
+	vmiSpecNetworks := vmiSecondaryNetworks(vmi)
 	hasChangedNetworkSelectionElements := false
 	for i, networkSelectionElement := range networkSelectionElements {
 		nadName := fmt.Sprintf("%s/%s", networkSelectionElement.Namespace, networkSelectionElement.Name)
@@ -308,14 +311,7 @@ func ensureIPAMClaimRefAtNetworkSelectionElements(ctx context.Context,
 			"network", pluginConfig.Name,
 		)
 
-		vmKey := types.NamespacedName{Namespace: pod.Namespace, Name: vmName}
-		vmi := &virtv1.VirtualMachineInstance{}
-		if err := cli.Get(context.Background(), vmKey, vmi); err != nil {
-			return false, err
-		}
-
-		vmiNets := vmiSecondaryNetworks(vmi)
-		networkName, foundNetworkName := vmiNets[nadKey.String()]
+		networkName, foundNetworkName := vmiSpecNetworks[nadKey.String()]
 		if !foundNetworkName {
 			log.Info(
 				"network name not found",
@@ -325,7 +321,7 @@ func ensureIPAMClaimRefAtNetworkSelectionElements(ctx context.Context,
 			continue
 		}
 
-		networkSelectionElements[i].IPAMClaimReference = claims.ComposeKey(vmName, networkName)
+		networkSelectionElements[i].IPAMClaimReference = claims.ComposeKey(vmi.Name, networkName)
 		log.Info(
 			"requesting claim",
 			"NAD", nadName,
@@ -365,17 +361,15 @@ func findPrimaryUDNInterface(
 func primaryNetworkConfig(
 	cli client.Client,
 	ctx context.Context,
-	vmi *virtv1.VirtualMachineInstance,
+	podNamespace string,
 ) (*config.RelevantConfig, error) {
 	log := logf.FromContext(ctx)
 
-	log.V(1).Info(
-		"Looking for primary network config",
-		"vmi",
-		client.ObjectKeyFromObject(vmi),
+	log.V(1).Info("Looking for primary network config",
+		"namespace", podNamespace,
 	)
 
-	primaryNetworkNAD, err := udn.FindPrimaryNetwork(ctx, cli, vmi.Namespace)
+	primaryNetworkNAD, err := udn.FindPrimaryNetwork(ctx, cli, podNamespace)
 	if err != nil {
 		return nil, err
 	}
@@ -383,7 +377,7 @@ func primaryNetworkConfig(
 	if primaryNetworkNAD == nil {
 		log.V(1).Info(
 			"Did not find primary network config",
-			"namespace", vmi.Namespace,
+			"namespace", podNamespace,
 		)
 		return nil, nil
 	}
@@ -399,7 +393,7 @@ func primaryNetworkConfig(
 	pluginConfig, err := config.NewConfig(primaryNetworkNAD.Spec.Config)
 	log.Info(
 		"plugin config",
-		"namespace", vmi.Namespace,
+		"namespace", podNamespace,
 		"plugin", pluginConfig,
 	)
 	if err != nil {
