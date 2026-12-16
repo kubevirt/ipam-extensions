@@ -2,7 +2,7 @@ module github.com/kubevirt/ipam-extensions/test
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/k8snetworkplumbingwg/ipamclaims v0.4.0-alpha
