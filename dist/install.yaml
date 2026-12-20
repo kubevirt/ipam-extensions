@@ -225,7 +225,7 @@ spec:
         - --leader-elect
         command:
         - /manager
-        image: ghcr.io/kubevirt/ipam-controller:main
+        image: ghcr.io/kubevirt/ipam-controller:release-0.3
         livenessProbe:
           httpGet:
             path: /healthz
