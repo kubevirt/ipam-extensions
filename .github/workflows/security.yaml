@@ -2,9 +2,9 @@ name: Security Scanning
 
 on:
   push:
-    branches: ["main", "release-*"]
+    branches: ["main"]
   pull_request:
-    branches: ["main", "release-*"]
+    branches: ["main"]
   schedule:
     - cron: '23 4 * * 1'
 
