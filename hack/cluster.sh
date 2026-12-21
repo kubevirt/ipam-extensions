@@ -8,7 +8,7 @@ KIND_ARGS="${KIND_ARGS:- -ikv -i6 -mne -nse -uae}"
 OUTPUT_DIR=${OUTPUT_DIR:-${SCRIPT_DIR}/../.output}
 
 OVN_KUBERNETES_REPO="${OVN_KUBERNETES_REPO:-https://github.com/ovn-org/ovn-kubernetes}"
-OVN_KUBERNETES_BRANCH="${OVN_KUBERNETES_BRANCH:-master}"
+OVN_KUBERNETES_BRANCH="${OVN_KUBERNETES_BRANCH:-release-1.3}"
 OVN_KUBERNETES_DIR=${OUTPUT_DIR}/ovn-kubernetes
 
 # from https://github.com/kubernetes-sigs/kind/releases
