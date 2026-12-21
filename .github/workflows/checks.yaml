@@ -1,9 +1,9 @@
 name: Checks
 on:
   push:
-    branches: [ "main" ]
+    branches: ["release-0.4"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["release-0.4"]
 
 jobs:
   build-linters-unit-tests:
@@ -71,7 +71,7 @@ jobs:
           google-chrome-stable \
           llvm-* microsoft-edge-stable mono-* \
           mysql-server-core-* php-* php7* \
-          powershell temurin-* zulu-*
+          powershell temurin-*
 
     - name: Start cluster
       env:
